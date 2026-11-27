@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WhyUSpendMF</string>
+    <string name="widget_name">Monthly spending</string>
+    <string name="widget_description">This month\'s spending and your top categories</string>
+</resources>

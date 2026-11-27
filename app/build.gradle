@@ -1,0 +1,87 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
+
+android {
+    namespace 'com.whyuspendmf.app'
+    compileSdk 36
+
+    defaultConfig {
+        // Must match "Allowed Android package names" in the Plaid Dashboard.
+        applicationId "com.whyuspendmf.app"
+        // Android 11+: fingerprint-or-screen-lock prompts (BIOMETRIC_STRONG | DEVICE_CREDENTIAL).
+        minSdkVersion 30
+        targetSdkVersion 36
+        // Release builds get a higher number each time, so a new APK installs as an update over the old one.
+        def run = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+        versionCode run
+        versionName "1.0.${run}"
+    }
+
+    // Signing key from environment variables (see "Build it yourself" in the README). Android only installs an update
+    // signed with the same key as the installed app, and uninstalling deletes your data, so keep using one key.
+    // Without these variables both build types fall back to the machine's debug key.
+    def ksPath = System.getenv("WUSMF_KEYSTORE")
+    signingConfigs {
+        whyuspendmf {
+            if (ksPath) {
+                storeFile file(ksPath)
+                storePassword System.getenv("WUSMF_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("WUSMF_KEY_ALIAS")
+                keyPassword System.getenv("WUSMF_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            if (ksPath) signingConfig signingConfigs.whyuspendmf
+        }
+        release {
+            signingConfig = ksPath ? signingConfigs.whyuspendmf : signingConfigs.debug
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose true
+    }
+}
+
+dependencies {
+    // Bank connections
+    implementation "com.plaid.link:sdk-core:6.4.0"
+    implementation "com.squareup.okhttp3:okhttp:4.12.0"
+
+    // Encrypted on-device database
+    implementation "net.zetetic:sqlcipher-android:4.20.0@aar"
+    implementation "androidx.sqlite:sqlite:2.7.0"
+
+    // Background sync
+    implementation "androidx.work:work-runtime:2.12.0"
+
+    // Home-screen widget
+    implementation "androidx.glance:glance-appwidget:1.2.0"
+
+    // UI
+    implementation platform("androidx.compose:compose-bom:2026.02.01")
+    implementation "androidx.compose.ui:ui"
+    implementation "androidx.compose.material3:material3"
+    implementation "androidx.activity:activity-compose:1.12.4"
+    implementation "androidx.core:core-ktx:1.16.0"
+    implementation "androidx.fragment:fragment-ktx:1.8.5"
+    implementation "androidx.lifecycle:lifecycle-runtime-ktx:2.10.0"
+    implementation "androidx.lifecycle:lifecycle-runtime-compose:2.10.0"
+    implementation "androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0"
+    implementation "androidx.biometric:biometric:1.1.0"
+
+    debugImplementation "androidx.compose.ui:ui-tooling"
+}
