@@ -201,7 +201,12 @@ Good to know:
     <td align="center" valign="top"><img src="docs/screenshots/goals.png" width="200" alt="Goals"><br><b>Goals</b></td>
     <td align="center" valign="top"><img src="docs/screenshots/alerts.png" width="200" alt="Alerts"><br><b>Alerts</b></td>
     <td align="center" valign="top"><img src="docs/screenshots/offers.png" width="200" alt="Card offers by store"><br><b>Card offers</b></td>
-
+  </tr>
+  <tr>
+    <td align="center" valign="top"><img src="docs/screenshots/account-edit.png" width="200" alt="Nickname and color for an account"><br><b>Nickname & color</b></td>
+    <td align="center" valign="top"><img src="docs/screenshots/home-dark.png" width="200" alt="Home in dark theme"><br><b>Dark theme</b></td>
+    <td></td>
+    <td></td>
   </tr>
 </table>
 
