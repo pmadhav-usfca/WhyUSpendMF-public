@@ -14,9 +14,10 @@ android {
         minSdkVersion 30
         targetSdkVersion 36
         // Release builds get a higher number each time, so a new APK installs as an update over the old one.
-        def run = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+        // WUSMF_BUILD is set by this repo's "Release APK" workflow; local builds count as build 1.
+        def run = (System.getenv("WUSMF_BUILD") ?: System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
         versionCode run
-        versionName "1.0.${run}"
+        versionName "1.1.${run}"
     }
 
     // Signing key from environment variables (see "Build it yourself" in the README). Android only installs an update
@@ -67,6 +68,8 @@ dependencies {
 
     // Background sync
     implementation "androidx.work:work-runtime:2.12.0"
+    // Card offers: reads offers from a screenshot of your bank's offers page. Bundled model, runs offline on the phone.
+    implementation "com.google.mlkit:text-recognition:16.0.1"
 
     // Home-screen widget
     implementation "androidx.glance:glance-appwidget:1.2.0"

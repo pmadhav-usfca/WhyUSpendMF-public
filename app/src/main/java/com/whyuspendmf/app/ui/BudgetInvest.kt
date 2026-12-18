@@ -226,77 +226,8 @@ internal fun AddCategoryDialog(onDismiss: () -> Unit, onSave: (String, String, S
     )
 }
 
-// --- Invest -----------------------------------------------------------------------------------
-@Composable
-fun InvestScreen(state: UiState, vm: AppViewModel) {
-    val h = state.holdings
-    val total = h.sumOf { it.value ?: 0.0 }
-    val withBasis = h.filter { it.costBasis != null && it.value != null }
-    val gain = withBasis.sumOf { (it.value ?: 0.0) - (it.costBasis ?: 0.0) }
-    val basis = withBasis.sumOf { it.costBasis ?: 0.0 }
-    val byType = h.groupBy { securityTypeLabel(it.type) }
-        .mapValues { (_, v) -> v.sumOf { it.value ?: 0.0 } }.toList().sortedByDescending { it.second }
-    val top = h.groupBy { it.ticker ?: it.name }.mapValues { (_, v) -> v.sumOf { it.value ?: 0.0 } }
-        .toList().sortedByDescending { it.second }.take(5)
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    Text("401(k), HSA and brokerage", style = MaterialTheme.typography.labelLarge)
-                    Text(money(total), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-                    if (withBasis.isNotEmpty()) {
-                        Text("${if (gain >= 0) "+" else ""}${money(gain)} (${"%.1f".format(if (basis > 0) gain / basis * 100 else 0.0)}%) vs cost basis",
-                            color = if (gain >= 0) Positive else Negative)
-                    }
-                }
-            }
-        }
-        if (state.invHistory.isNotEmpty()) item { InvestPerformance(state, vm) }
-        if (h.isEmpty()) item { Text("No holdings yet. Connect your 401(k), HSA or E*TRADE under More → Connections.") }
-        if (byType.isNotEmpty()) {
-            item { SectionHeader("Allocation") }
-            items(byType, key = { "t-" + it.first }) { (type, v) ->
-                HBar(type, v, total, "${money0(v)} · ${"%.0f".format(if (total > 0) v / total * 100 else 0.0)}%")
-            }
-            item { SectionHeader("Largest positions") }
-            items(top, key = { "top-" + it.first }) { (name, v) -> HBar(name, v, top.first().second) }
-        }
-        h.groupBy { it.accountId }.forEach { (acct, rows) ->
-            val first = rows.first()
-            item(key = "a-$acct") {
-                SectionHeader("${first.institution} · ${first.accountName}", money0(rows.sumOf { it.value ?: 0.0 }), state.accountColor(acct))
-            }
-            items(rows, key = { it.accountId + "|" + it.securityId }) { HoldingRow(it) }
-        }
-    }
-}
-
-@Composable
-private fun HoldingRow(h: HoldingUi) {
-    Card(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(h.ticker ?: h.name, fontWeight = FontWeight.Medium)
-                if (h.ticker != null) Text(h.name, style = MaterialTheme.typography.bodySmall, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("${h.quantity?.let { "%,.3f".format(it) } ?: "—"} × ${money(h.price)}", style = MaterialTheme.typography.bodySmall)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(money(h.value), style = MaterialTheme.typography.titleMedium)
-                val cb = h.costBasis
-                val v = h.value
-                if (cb != null && v != null && cb > 0) {
-                    val g = v - cb
-                    Text("${if (g >= 0) "+" else ""}${"%.1f".format(g / cb * 100)}%", color = if (g >= 0) Positive else Negative,
-                        style = MaterialTheme.typography.labelMedium)
-                }
-            }
-        }
-    }
-}
-
 /** Plaid security types ("etf", "equity", "fixed income", …) as people say them. */
-private fun securityTypeLabel(type: String?): String = when (type?.lowercase()) {
+internal fun securityTypeLabel(type: String?): String = when (type?.lowercase()) {
     "etf" -> "ETFs"
     "equity" -> "Stocks"
     "mutual fund" -> "Mutual funds"

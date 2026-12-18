@@ -347,9 +347,10 @@ class SyncEngine(private val db: Db) {
                     h.getString("account_id"), h.getString("security_id"), h.dbl("quantity"), h.dbl("institution_price"),
                     h.dbl("institution_value"), h.dbl("cost_basis"))
                 // Daily history for Invest → performance (Plaid only reports today's holdings).
-                db.exec("INSERT OR REPLACE INTO holdings_daily(account_id, security_id, date, quantity, price, value, cost_basis) VALUES (?,?,?,?,?,?,?)",
+                db.exec("INSERT OR REPLACE INTO holdings_daily(account_id, security_id, date, quantity, price, value, cost_basis, price_as_of) " +
+                    "VALUES (?,?,?,?,?,?,?,?)",
                     h.getString("account_id"), h.getString("security_id"), today, h.dbl("quantity"), h.dbl("institution_price"),
-                    h.dbl("institution_value"), h.dbl("cost_basis"))
+                    h.dbl("institution_value"), h.dbl("cost_basis"), h.str("institution_price_as_of")?.take(10))
             }
             for (a in accounts) {
                 val id = a.getString("account_id")

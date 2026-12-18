@@ -8,10 +8,10 @@ no sign-up and no ads, and your financial data never leaves the device.
 
 <table>
   <tr>
-    <td align="center" valign="top"><img src="docs/screenshots/home.png" width="200" alt="Net worth, chart, upcoming bills, accounts"><br><b>Home</b></td>
+    <td align="center" valign="top"><img src="docs/screenshots/home.png" width="200" alt="Daily spending calendar, upcoming bills, accounts"><br><b>Home</b></td>
     <td align="center" valign="top"><img src="docs/screenshots/activity.png" width="200" alt="Transactions with color-coded categories"><br><b>Activity</b></td>
     <td align="center" valign="top"><img src="docs/screenshots/budget.png" width="200" alt="Flex budget with rollover"><br><b>Budget</b></td>
-    <td align="center" valign="top"><img src="docs/screenshots/invest.png" width="200" alt="Investment performance and holdings"><br><b>Invest</b></td>
+    <td align="center" valign="top"><img src="docs/screenshots/invest.png" width="200" alt="Daily gains and losses per account and position"><br><b>Invest</b></td>
   </tr>
 </table>
 
@@ -37,16 +37,19 @@ no sign-up and no ads, and your financial data never leaves the device.
 
 | | What's there |
 | --- | --- |
-| **Home** | Net worth with a chart and a 12-month projection, bills coming up, accounts grouped by type with a color badge each, card utilization and due dates |
+| **Home** | A GitHub-style **daily spending calendar** for the month (darker = more spent; switch months, tap a day to see what you bought, choose categories to leave out such as rent), bills coming up, accounts grouped by type with a color badge each, card utilization and due dates |
 | **Activity** | Every transaction with color-coded categories. Search plus filters (date range, amount, account, category, tag). Rename a merchant, recategorize, add tags or notes, exclude from budget, or turn an edit into a rule |
 | **Budget** | Flex budgeting (income − fixed − non-monthly = what you can spend) or per-category budgets, month by month, with **rollover** so unspent money carries into next month |
-| **Invest** | Holdings, allocation, gain vs. cost basis, and **performance over 1M / 90D / YTD / 1Y**, including market gain excluding your contributions |
+| **Invest** | **Daily gains and losses** for the portfolio, each account and each stock or fund (shares × price move, so deposits don't count), a 30-day bar chart to pick the day, top gainers and losers; holdings, allocation, gain vs. cost basis, and **performance over 1M / 90D / YTD / 1Y** |
 | **Which card should I use?** | Pick dining, groceries, travel, rent and so on, and see which of your cards earns the most. Shows rewards you missed in the last 90 days. Presets for popular cards, every rate editable |
+| **Card offers** | Which card has a deal where (Chase Offers, Amex Offers, Capital One Offers…). Banks don't share these through Plaid, so add them by hand or take a screenshot of your bank's offers page: the app reads it on the phone (bundled ML Kit text recognition, nothing uploaded). Matching offers show on a purchase |
 | **Rules** | Auto-categorize by merchant, account or amount; rename merchants; add tags; exclude from budget |
 | **Categories & tags** | Create your own categories (Education, Kids' sports…), give any category a color, and total spending by tag (#work, #trip) |
 | **Recurring & alerts** | Bills, subscriptions and paychecks detected automatically; alerts for card due dates, low balances and large charges |
 | **Goals & reports** | Savings goals with the monthly amount needed; cash flow, savings rate, spending by category and by tag |
+| **Accounts** | Give any card or account a nickname and color; the nickname is used everywhere else in the app |
 | **Widget** | Home-screen widget with this month's spending vs. budget and your top categories (amounts can be hidden) |
+| **Look** | Light, dark or follow-the-system theme (Settings); dark purple tab bar |
 | **Security** | Fingerprint or screen-lock to open, encrypted database, screenshots blocked, encrypted backups |
 
 ## How your data is kept private
@@ -143,7 +146,10 @@ Good to know:
 
 - **Budget:** pick Flex or Category budgeting, set amounts, and turn on rollover for things like Travel.
 - **Categories & tags:** create your own, recolor any category, and hide the ones you don't use.
-- **Accounts:** tap an account in **More → Accounts** to change its color, or add manual accounts (a car, cash).
+- **Accounts:** tap an account in **More → Accounts** to give it a nickname and color, or add manual accounts (a car, cash).
+- **Card offers:** **More → Card offers → Read a screenshot**, pick the card, then pick a screenshot of the offers page in your bank's app. Untick anything misread and save.
+- **Spending calendar:** tap **Change** under the calendar on Home to choose which categories it leaves out (rent is left out at first).
+- **Theme:** **More → Settings & backup → Theme**: light, dark or system.
 - **Which card should I use?** Match each card to a preset and set its point value once.
 - **Rules:** tap a transaction, pick a category and tick **Always use this category for…**, or tap
   **Create a rule from this…** to match by amount or account.
@@ -194,7 +200,8 @@ Good to know:
     <td align="center" valign="top"><img src="docs/screenshots/recurring.png" width="200" alt="Recurring bills and income"><br><b>Recurring</b></td>
     <td align="center" valign="top"><img src="docs/screenshots/goals.png" width="200" alt="Goals"><br><b>Goals</b></td>
     <td align="center" valign="top"><img src="docs/screenshots/alerts.png" width="200" alt="Alerts"><br><b>Alerts</b></td>
-    <td></td>
+    <td align="center" valign="top"><img src="docs/screenshots/offers.png" width="200" alt="Card offers by store"><br><b>Card offers</b></td>
+
   </tr>
 </table>
 
@@ -215,7 +222,8 @@ the same key: Android only installs an update over an app signed with the same k
 
 ```
 app/src/main/java/com/whyuspendmf/app/
-  core/    budgets, rules, recurring detection, card rewards, investment performance, colors (plain Kotlin)
+  core/    budgets, rules, recurring detection, card rewards and offers, daily gains/losses, spending calendar,
+           investment performance, colors (plain Kotlin)
   data/    encrypted database, Plaid API, sync, backups, alerts
   ui/      Jetpack Compose screens
   widget/  home-screen widget (Glance)

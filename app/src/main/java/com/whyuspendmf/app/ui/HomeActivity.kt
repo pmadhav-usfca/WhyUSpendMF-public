@@ -63,20 +63,7 @@ fun HomeScreen(state: UiState, vm: AppViewModel) {
         "Property & other assets" to listOf("other"), "Loans" to listOf("loan"),
     )
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Net worth", style = MaterialTheme.typography.labelLarge)
-                    Text(money(s?.netWorth), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                        Labeled("Assets", money0(s?.assets))
-                        Labeled("Owed", money0(s?.liabilities))
-                        state.forecast12?.let { Labeled("In 12 mo at this pace", money0(it)) }
-                    }
-                    LineChart(state.netWorth.map { it.value })
-                }
-            }
-        }
+        item(key = "calendar") { SpendCalendarCard(state, vm) }
         if (s != null && !s.hasKeys) item { Banner("Add your Plaid keys to connect accounts → More, Settings", true) { vm.openPage(Page.SETTINGS) } }
         if (broken.isNotEmpty()) item { Banner("${broken.joinToString { it.institution }} needs you to sign in again", true) { vm.openPage(Page.CONNECTIONS) } }
         if ((s?.unreadAlerts ?: 0) > 0) item { Banner("${s?.unreadAlerts} new alert(s)") { vm.openPage(Page.ALERTS) } }
@@ -112,10 +99,10 @@ fun HomeScreen(state: UiState, vm: AppViewModel) {
 private fun AccountRow(a: AccountUi) {
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            AccountBadge(a.name, argb(a.color))
+            AccountBadge(a.label, argb(a.color))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(a.name + maskOf(a.mask), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                Text(a.label + maskOf(a.mask), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
                 Text(listOfNotNull(a.institution, a.subtype).joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (!a.connectionOk) Text("Sign-in needed", color = Negative, style = MaterialTheme.typography.labelSmall)
@@ -131,10 +118,10 @@ private fun CardRow(a: AccountUi) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AccountBadge(a.name, argb(a.color))
+                AccountBadge(a.label, argb(a.color))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(a.name + maskOf(a.mask), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                    Text(a.label + maskOf(a.mask), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
                     Text(a.institution, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(money(a.current), style = MaterialTheme.typography.titleMedium)
@@ -244,6 +231,7 @@ internal fun TxnDialog(
                 Text("${money(t.amount)} · ${shortDate(t.date)} · ${t.institution} ${t.accountName}${maskOf(t.mask)}", style = MaterialTheme.typography.bodySmall)
                 if (t.name != t.title) Text("Bank description: ${t.name}", style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MerchantOffers(state, t.merchant ?: t.title)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(onClick = { pickCategory = true }, modifier = Modifier.weight(1f)) {
                         if (picked.isNotBlank()) { ColorDot(state.categoryColor(picked)); Spacer(Modifier.width(8.dp)) }

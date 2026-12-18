@@ -60,6 +60,7 @@ fun MoreScreen(state: UiState, vm: AppViewModel) {
         Page.CARDS -> CardsPage(state, vm)
         Page.RULES -> RulesPage(state, vm)
         Page.CATEGORIES -> CategoriesPage(state, vm)
+        Page.OFFERS -> OffersPage(state, vm)
     }
 }
 
@@ -69,6 +70,7 @@ private fun MenuPage(state: UiState, vm: AppViewModel) {
     val entries = listOf(
         Triple(Page.CONNECTIONS, "Connections", "${state.connections.size} linked · ${state.summary?.itemsUsed ?: 0} of ${state.summary?.itemCap ?: 10} Trial slots used"),
         Triple(Page.CARDS, "Which card should I use?", "Best card for dining, groceries, travel, rent… and what you missed"),
+        Triple(Page.OFFERS, "Card offers", offersSubtitle(state)),
         Triple(Page.CATEGORIES, "Categories & tags", "${state.categories.count { it.custom }} of your own · ${state.tags.size} tag(s)"),
         Triple(Page.RULES, "Rules", "${state.rules.size} rule(s): category, rename, tag or exclude automatically"),
         Triple(Page.GOALS, "Goals", "${state.goals.size} goal(s)"),
@@ -140,7 +142,7 @@ private fun GoalDialog(accounts: List<AccountUi>, onDismiss: () -> Unit, onSave:
                         Row(Modifier.fillMaxWidth().clickable { if (a.id in picked) picked.remove(a.id) else picked.add(a.id) },
                             verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = a.id in picked, onCheckedChange = { if (it) picked.add(a.id) else picked.remove(a.id) })
-                            Text(a.name + maskOf(a.mask), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(a.label + maskOf(a.mask), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -259,11 +261,12 @@ private fun AccountsPage(state: UiState, vm: AppViewModel) {
         items(state.accounts.filter { it.manual }, key = { "m-" + it.id }) { a ->
             Card(Modifier.fillMaxWidth().clickable { editing = a }) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AccountBadge(a.name, argb(a.color))
+                    AccountBadge(a.label, argb(a.color))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(a.name)
-                        Text(a.subtype ?: a.type, style = MaterialTheme.typography.bodySmall)
+                        Text(listOfNotNull(a.subtype ?: a.type, a.nickname?.takeIf { it.isNotBlank() }?.let { "shown as “$it”" })
+                            .joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                     }
                     Text(money(a.current))
                 }
@@ -271,14 +274,20 @@ private fun AccountsPage(state: UiState, vm: AppViewModel) {
         }
         item { SectionHeader("Linked accounts") }
         item {
-            Text("Tap an account to change its color. Colors show on Home, Activity, Which card? and Invest.",
+            Text("Tap an account to give it a nickname or change its color. Both show everywhere in the app except " +
+                "this page and Connections, which keep the bank's own names.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         items(state.accounts.filter { !it.manual }, key = { "l-" + it.id }) { a ->
             Row(Modifier.fillMaxWidth().clickable { coloring = a }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                AccountBadge(a.name, argb(a.color), 30.dp)
+                AccountBadge(a.label, argb(a.color), 30.dp)
                 Spacer(Modifier.width(10.dp))
-                Text("${a.institution} · ${a.name}${maskOf(a.mask)}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f)) {
+                    Text("${a.institution} · ${a.name}${maskOf(a.mask)}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    a.nickname?.takeIf { it.isNotBlank() }?.let {
+                        Text("shown as “$it”", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 Text(money(a.current))
             }
         }
@@ -291,7 +300,7 @@ private fun AccountsPage(state: UiState, vm: AppViewModel) {
             text = {
                 Column {
                     UpdateBalance(a) { v -> vm.setManualBalance(a.id, v); editing = null }
-                    TextButton(onClick = { coloring = a; editing = null }) { Text("Change color") }
+                    TextButton(onClick = { coloring = a; editing = null }) { Text("Nickname & color") }
                 }
             },
             confirmButton = { TextButton(onClick = { vm.deleteManual(a.id); editing = null }) { Text("Delete account") } },
@@ -299,8 +308,48 @@ private fun AccountsPage(state: UiState, vm: AppViewModel) {
         )
     }
     coloring?.let { a ->
-        ColorPickerDialog("Color for ${a.name}${maskOf(a.mask)}", if (a.customColor) a.color else null,
-            onDismiss = { coloring = null }) { vm.setAccountColor(a.id, it); coloring = null }
+        AccountEditDialog(a, onDismiss = { coloring = null }) { nick, colorChanged, color ->
+            vm.editAccount(a.id, nick, colorChanged, color); coloring = null
+        }
+    }
+}
+
+internal fun accountEditTitle(a: AccountUi): String =
+    listOfNotNull(a.institution.takeIf { !a.manual }, a.name).joinToString(" · ") + maskOf(a.mask)
+
+/** The editor's fields: nickname, what it's used for, and the color (null = automatic). */
+@Composable
+internal fun AccountEditForm(a: AccountUi, nick: String, onNick: (String) -> Unit, color: Long?, onPickColor: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(nick, { onNick(it.take(40)) }, singleLine = true, label = { Text("Nickname") },
+            placeholder = { Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }, modifier = Modifier.fillMaxWidth())
+        Text("Used on Home, Activity, Budget, Invest, Which card?, Rules, Goals and alerts. Leave it empty to use the bank's name.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth().clickable(onClick = onPickColor).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            AccountBadge(nick.ifBlank { a.name }, argb(color ?: a.color))
+            Spacer(Modifier.width(12.dp))
+            Text("Color" + if (color == null) " (automatic)" else "", Modifier.weight(1f))
+            Text("Change", color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+/** Nickname and color for one account. Blank nickname = the bank's name. */
+@Composable
+private fun AccountEditDialog(a: AccountUi, onDismiss: () -> Unit, onSave: (String?, Boolean, Long?) -> Unit) {
+    var nick by remember { mutableStateOf(a.nickname.orEmpty()) }
+    var color by remember { mutableStateOf<Long?>(a.color) }       // null = automatic
+    var colorChanged by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(accountEditTitle(a)) },
+        text = { AccountEditForm(a, nick, { nick = it }, color) { picking = true } },
+        confirmButton = { TextButton(onClick = { onSave(nick.trim().ifEmpty { null }, colorChanged, color) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+    if (picking) ColorPickerDialog("Color for ${nick.ifBlank { a.name }}", color, onDismiss = { picking = false }) {
+        color = it; colorChanged = true; picking = false
     }
 }
 
@@ -497,6 +546,16 @@ private fun SettingsPage(state: UiState, vm: AppViewModel) {
                 Text("Environment", Modifier.weight(1f))
                 FilterChip(selected = st.env == "sandbox", onClick = { vm.setEnvironment("sandbox") }, label = { Text("Sandbox") })
                 FilterChip(selected = st.env == "production", onClick = { vm.setEnvironment("production") }, label = { Text("Production (Trial)") })
+            }
+        }
+
+        item { SectionHeader("Appearance") }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Theme", Modifier.weight(1f))
+                for ((mode, label) in listOf("system" to "System", "light" to "Light", "dark" to "Dark")) {
+                    FilterChip(selected = state.theme == mode, onClick = { vm.setTheme(mode) }, label = { Text(label) })
+                }
             }
         }
 

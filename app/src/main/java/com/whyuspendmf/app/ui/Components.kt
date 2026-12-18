@@ -27,6 +27,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.whyuspendmf.app.core.Palette
+import android.app.Activity
+import android.content.ContextWrapper
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -60,10 +65,25 @@ import java.util.Locale
 val Positive = Color(0xFF2E7D32)
 val Negative = Color(0xFFC62828)
 
+// Bottom bar: dark purple in both themes.
+val NavPurpleTop = Color(0xFF3A2266)
+val NavPurpleBottom = Color(0xFF22123F)
+val NavPurpleIndicator = Color(0xFF6B4FB8)
+val NavLavender = Color(0xFFC8BBEA)
+
 @Composable
-fun WhyUSpendTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun WhyUSpendTheme(mode: String = "system", content: @Composable () -> Unit) {
+    val dark = when (mode) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val ctx = LocalContext.current
+    val view = LocalView.current
+    if (!view.isInEditMode) SideEffect {
+        // Status and navigation bar icons follow the app's theme, not the phone's.
+        val window = generateSequence(view.context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()?.window
+        if (window != null) WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = false   // the bottom bar is dark purple in both themes
+        }
+    }
     val scheme = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
         dark -> darkColorScheme()
@@ -157,6 +177,12 @@ fun argb(v: Long): Color = Color(v)
 /** Color of a category by name: your choice, its built-in color, or one derived from the name. */
 fun UiState.categoryColor(name: String?): Color =
     argb(categories.firstOrNull { it.name == name }?.color ?: Palette.category(name, null))
+
+/** "Nickname", or "Institution · name" when you haven't set one. */
+fun UiState.accountTitle(id: String, name: String, institution: String?): String {
+    val nick = accounts.firstOrNull { it.id == id }?.nickname?.trim()?.takeIf { it.isNotEmpty() }
+    return nick ?: listOfNotNull(institution?.takeIf { it.isNotBlank() }, name).joinToString(" · ")
+}
 
 /** Color of an account (cards included) by id. */
 fun UiState.accountColor(id: String): Color = argb(accounts.firstOrNull { it.id == id }?.color ?: Palette.account(id, null))

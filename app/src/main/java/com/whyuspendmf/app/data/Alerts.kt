@@ -24,7 +24,7 @@ object Alerts {
             out.add(NewAlert(kind, msg))
         }
 
-        for (r in db.rows("SELECT a.id, a.name, a.mask, c.* FROM card_details c JOIN accounts a ON a.id = c.account_id " +
+        for (r in db.rows("SELECT a.id, COALESCE(NULLIF(TRIM(a.nickname), ''), a.name) AS name, a.mask, c.* FROM card_details c JOIN accounts a ON a.id = c.account_id " +
             "WHERE c.next_payment_due_date BETWEEN ? AND ? AND COALESCE(c.last_statement_balance, 0) > 0",
             today.toString(), today.plusDays(dueDays).toString())) {
             val paid = r.s("last_payment_date") != null && r.s("last_statement_issue_date") != null &&
@@ -44,7 +44,7 @@ object Alerts {
                 "${r.s("name")} ··${r.s("mask")} is at ${money(bal)}, below your ${money(buffer)} buffer", account = r.s("id"))
         }
         for (id in newTxnIds) {
-            val r = db.one("SELECT t.id, t.account_id, t.amount, t.name, t.merchant_name, a.name AS acct, a.mask FROM transactions t " +
+            val r = db.one("SELECT t.id, t.account_id, t.amount, t.name, t.merchant_name, COALESCE(NULLIF(TRIM(a.nickname), ''), a.name) AS acct, a.mask FROM transactions t " +
                 "JOIN accounts a ON a.id = t.account_id WHERE t.id = ? AND t.is_transfer = 0", id) ?: continue
             val amt = r.d("amount") ?: 0.0
             if (amt >= large) add("large_charge", "large:$id",

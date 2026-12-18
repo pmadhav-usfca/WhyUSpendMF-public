@@ -2,17 +2,21 @@ package com.whyuspendmf.app.data
 
 import com.whyuspendmf.app.core.Palette
 import com.whyuspendmf.app.core.Budgets
+import com.whyuspendmf.app.core.CardOffer
 import com.whyuspendmf.app.core.CardSetup
 import com.whyuspendmf.app.core.CategoryBudget
 import com.whyuspendmf.app.core.FlexSummary
 import com.whyuspendmf.app.core.GoalProgress
+import com.whyuspendmf.app.core.HoldingSnap
 import com.whyuspendmf.app.core.InvPoint
+import com.whyuspendmf.app.core.Offers
 import com.whyuspendmf.app.core.Planning
 import com.whyuspendmf.app.core.RewardCat
 import com.whyuspendmf.app.core.Rewards
 import com.whyuspendmf.app.core.Rollover
 import com.whyuspendmf.app.core.Rule
 import com.whyuspendmf.app.core.Spend
+import com.whyuspendmf.app.core.SpendTxn
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -28,8 +32,10 @@ data class AccountUi(
     val id: String, val institution: String, val name: String, val mask: String?, val type: String, val subtype: String?,
     val current: Double?, val available: Double?, val limit: Double?, val connectionOk: Boolean, val manual: Boolean,
     val statementBalance: Double?, val minimumPayment: Double?, val dueDate: String?, val lastPaymentDate: String?, val apr: Double?,
-    val color: Long = Palette.account(id, null), val customColor: Boolean = false,
+    val color: Long = Palette.account(id, null), val customColor: Boolean = false, val nickname: String? = null,
 ) {
+    /** What the app calls this account: your nickname, else the bank's name. (Accounts and Connections show the real name.) */
+    val label: String get() = nickname?.trim()?.takeIf { it.isNotEmpty() } ?: name
     val utilization: Double? get() = if (type == "credit" && limit != null && limit > 0 && current != null) current / limit else null
 }
 
@@ -65,6 +71,8 @@ data class HoldingUi(
     val accountId: String, val securityId: String, val accountName: String, val institution: String, val name: String,
     val ticker: String?, val type: String?, val quantity: Double?, val price: Double?, val value: Double?, val costBasis: Double?,
 )
+
+data class SecurityInfo(val name: String, val ticker: String?, val type: String?)
 
 data class ConnectionUi(
     val id: String, val institution: String, val mode: String, val status: String, val errorCode: String?,
@@ -119,7 +127,7 @@ class Repo(private val db: Db) {
         AccountUi(it.s("id")!!, it.s("institution") ?: "", it.s("name") ?: "Account", it.s("mask"), it.s("type") ?: "other",
             it.s("subtype"), it.d("current"), it.d("available"), it.d("credit_limit"), it.s("item_status") == "ok", it.b("manual"),
             it.d("last_statement_balance"), it.d("minimum_payment"), it.s("next_payment_due_date"), it.s("last_payment_date"),
-            it.d("purchase_apr"), Palette.account(it.s("id")!!, it.l("color")), it.l("color") != null)
+            it.d("purchase_apr"), Palette.account(it.s("id")!!, it.l("color")), it.l("color") != null, it.s("nickname"))
     } }
 
     /**
@@ -146,6 +154,12 @@ class Repo(private val db: Db) {
         if (color == null) ensureAccountColors()
     }
 
+    /** Nickname (null or blank = the bank's name) and, when [colorChanged], the color (null = automatic). */
+    fun editAccount(id: String, nickname: String?, colorChanged: Boolean, color: Long?) {
+        db.exec("UPDATE accounts SET nickname = ? WHERE id = ?", nickname?.trim()?.takeIf { it.isNotEmpty() }, id)
+        if (colorChanged) setAccountColor(id, color)
+    }
+
     fun setCategoryColor(name: String, color: Long?) = db.exec("UPDATE categories SET color = ? WHERE name = ?", color, name)
 
     fun transactions(query: String = "", limit: Int = 300, category: String? = null, month: String? = null): List<TxnUi> =
@@ -170,7 +184,7 @@ class Repo(private val db: Db) {
         val clause = if (where.isEmpty()) "" else "WHERE " + where.joinToString(" AND ")
         args.add(limit)
         return db.rows(
-            "SELECT t.*, a.name AS account_name, a.mask, a.color AS account_color, cat.color AS category_color, " +
+            "SELECT t.*, COALESCE(NULLIF(TRIM(a.nickname), ''), a.name) AS account_name, a.mask, a.color AS account_color, cat.color AS category_color, " +
                 "COALESCE(i.institution_name, 'Manual') AS institution, " +
                 "(SELECT group_concat(tag, '|') FROM transaction_tags x WHERE x.transaction_id = t.id) AS tag_list " +
                 "FROM transactions t JOIN accounts a ON a.id = t.account_id LEFT JOIN items i ON i.id = a.item_id " +
@@ -347,7 +361,7 @@ class Repo(private val db: Db) {
             .map { Point(it.s("date")!!, it.d("net") ?: 0.0) }
 
     fun holdings(): List<HoldingUi> = db.rows(
-        "SELECT h.*, a.name AS account_name, COALESCE(i.institution_name, '') AS institution, s.name AS sec_name, s.ticker, s.type " +
+        "SELECT h.*, COALESCE(NULLIF(TRIM(a.nickname), ''), a.name) AS account_name, COALESCE(i.institution_name, '') AS institution, s.name AS sec_name, s.ticker, s.type " +
             "FROM holdings h JOIN accounts a ON a.id = h.account_id LEFT JOIN items i ON i.id = a.item_id " +
             "LEFT JOIN securities s ON s.id = h.security_id WHERE a.hidden = 0 ORDER BY institution, a.name, h.institution_value DESC").map {
         HoldingUi(it.s("account_id")!!, it.s("security_id")!!, it.s("account_name") ?: "", it.s("institution") ?: "",
@@ -432,11 +446,11 @@ class Repo(private val db: Db) {
         val overrides = db.rows("SELECT * FROM card_rates").groupBy { it.s("account_id")!! }.mapValues { (_, rs) ->
             rs.mapNotNull { r -> RewardCat.entries.firstOrNull { it.name == r.s("category") }?.let { it to (r.d("rate") ?: 1.0) } }.toMap()
         }
-        return db.rows("SELECT a.id, a.name, a.official_name, a.mask, COALESCE(i.institution_name, '') AS inst, p.preset, p.variant, p.choice, " +
+        return db.rows("SELECT a.id, a.name AS real_name, COALESCE(NULLIF(TRIM(a.nickname), ''), a.name) AS name, a.official_name, a.mask, COALESCE(i.institution_name, '') AS inst, p.preset, p.variant, p.choice, " +
             "p.boost, p.point_cents, p.account_id AS has_program FROM accounts a LEFT JOIN items i ON i.id = a.item_id " +
-            "LEFT JOIN card_programs p ON p.account_id = a.id WHERE a.type = 'credit' AND a.hidden = 0 ORDER BY a.name").map {
+            "LEFT JOIN card_programs p ON p.account_id = a.id WHERE a.type = 'credit' AND a.hidden = 0 ORDER BY name").map {
             val id = it.s("id")!!
-            val guess = if (it.s("has_program") == null) Rewards.guessPreset(it.s("name") ?: "", it.s("official_name"), it.s("inst")) else null
+            val guess = if (it.s("has_program") == null) Rewards.guessPreset(it.s("real_name") ?: "", it.s("official_name"), it.s("inst")) else null
             CardSetup(id, it.s("name") ?: "Card", it.s("mask"), it.s("preset") ?: guess?.first, it.s("variant") ?: guess?.second,
                 it.s("choice"), it.d("boost") ?: 0.0, it.d("point_cents"), overrides[id] ?: emptyMap())
         }
@@ -458,16 +472,84 @@ class Repo(private val db: Db) {
         Spend(it.s("account_id")!!, it.s("category"), it.d("amount") ?: 0.0, LocalDate.parse(it.s("date")))
     }
 
+    // --- Card offers ------------------------------------------------------------------------
+    /** Offers on your cards (Chase Offers and the like), newest first. */
+    fun offers(): List<CardOffer> = db.rows("SELECT * FROM card_offers ORDER BY created_at DESC, id DESC").map {
+        CardOffer(it.l("id") ?: 0, it.s("account_id")!!, it.s("merchant") ?: "", it.s("reward") ?: "", it.d("percent"), it.d("fixed"),
+            it.d("min_spend"), it.d("max_back"), it.s("expires")?.let { e -> runCatching { LocalDate.parse(e) }.getOrNull() },
+            it.i("added") == 1, it.s("note"))
+    }
+
+    fun saveOffer(o: CardOffer) {
+        val args = arrayOf<Any?>(o.accountId, o.merchant.trim(), o.reward.trim(), o.percent, o.fixed, o.minSpend, o.maxBack,
+            o.expires?.toString(), if (o.added) 1 else 0, o.note?.trim()?.takeIf { it.isNotEmpty() })
+        if (o.id == 0L) db.exec("INSERT INTO card_offers(account_id, merchant, reward, percent, fixed, min_spend, max_back, expires, added, note, created_at) " +
+            "VALUES (?,?,?,?,?,?,?,?,?,?, datetime('now'))", *args)
+        else db.exec("UPDATE card_offers SET account_id = ?, merchant = ?, reward = ?, percent = ?, fixed = ?, min_spend = ?, max_back = ?, " +
+            "expires = ?, added = ?, note = ? WHERE id = ?", *args, o.id)
+    }
+
+    fun deleteOffer(id: Long) = db.exec("DELETE FROM card_offers WHERE id = ?", id)
+
+    fun setOfferAdded(id: Long, added: Boolean) = db.exec("UPDATE card_offers SET added = ? WHERE id = ?", if (added) 1 else 0, id)
+
+    /** Offers read from a screenshot: the same merchant on the same card is updated rather than added twice. Returns how many were new. */
+    fun importOffers(accountId: String, found: List<Pair<String, String>>): Int = db.tx {
+        val existing = offers().filter { it.accountId == accountId }.associateBy { Offers.key(it.merchant) }
+        var added = 0
+        for ((merchant, reward) in found) {
+            val (pct, fixed) = Offers.parseReward(reward)
+            val old = existing[Offers.key(merchant)]
+            if (old != null) saveOffer(old.copy(reward = reward, percent = pct, fixed = fixed))
+            else { saveOffer(CardOffer(accountId = accountId, merchant = merchant, reward = reward, percent = pct, fixed = fixed)); added++ }
+        }
+        added
+    }
+
     // --- Investment history ------------------------------------------------------------------
     fun investmentHistory(): List<InvAccount> {
         val pts = db.rows("SELECT account_id, date, value, cost_basis FROM investment_daily WHERE value IS NOT NULL ORDER BY date")
             .groupBy { it.s("account_id")!! }
-        return db.rows("SELECT a.id, a.name, COALESCE(i.institution_name, 'Manual') AS inst FROM accounts a LEFT JOIN items i ON i.id = a.item_id " +
+        return db.rows("SELECT a.id, COALESCE(NULLIF(TRIM(a.nickname), ''), a.name) AS name, COALESCE(i.institution_name, 'Manual') AS inst FROM accounts a LEFT JOIN items i ON i.id = a.item_id " +
             "WHERE a.type IN ('investment', 'brokerage') AND a.hidden = 0 ORDER BY inst, a.name").map {
             val id = it.s("id")!!
             InvAccount(id, it.s("name") ?: "Account", it.s("inst") ?: "",
                 pts[id].orEmpty().map { r -> InvPoint(LocalDate.parse(r.s("date")), r.d("value") ?: 0.0, r.d("cost_basis")) })
         }
+    }
+
+    /** Every saved position snapshot since [since], for daily gains and losses (hidden accounts left out). */
+    fun holdingSnaps(since: LocalDate): List<HoldingSnap> = db.rows(
+        "SELECT h.account_id, h.security_id, h.date, h.price_as_of, h.quantity, h.price FROM holdings_daily h " +
+            "JOIN accounts a ON a.id = h.account_id WHERE a.hidden = 0 AND h.date >= ? AND h.price IS NOT NULL AND h.quantity IS NOT NULL",
+        since.toString()).mapNotNull {
+        val synced = runCatching { LocalDate.parse(it.s("date")) }.getOrNull() ?: return@mapNotNull null
+        HoldingSnap(it.s("account_id")!!, it.s("security_id")!!, synced,
+            it.s("price_as_of")?.let { d -> runCatching { LocalDate.parse(d.take(10)) }.getOrNull() }, it.d("quantity")!!, it.d("price")!!)
+    }
+
+    /** Plaid's previous close per security: (day, price). */
+    fun securityCloses(): Map<String, Pair<LocalDate, Double>> =
+        db.rows("SELECT id, close_price, close_price_as_of FROM securities WHERE close_price IS NOT NULL AND close_price_as_of IS NOT NULL")
+            .mapNotNull { r ->
+                val d = runCatching { LocalDate.parse(r.s("close_price_as_of")!!.take(10)) }.getOrNull() ?: return@mapNotNull null
+                r.s("id")!! to (d to r.d("close_price")!!)
+            }.toMap()
+
+    fun securities(): Map<String, SecurityInfo> = db.rows("SELECT id, name, ticker, type FROM securities")
+        .associate { it.s("id")!! to SecurityInfo(it.s("name") ?: "Security", it.s("ticker"), it.s("type")) }
+
+    /**
+     * Purchases for the spending calendar: the same money-out the budget counts (no transfers, income or
+     * excluded transactions), pending ones included so today shows up right away.
+     */
+    fun spendTxns(from: LocalDate, to: LocalDate): List<SpendTxn> = db.rows(
+        "SELECT t.id, t.date, COALESCE(NULLIF(TRIM(t.display_name), ''), t.merchant_name, t.name) AS title, t.amount, t.category " +
+            "FROM transactions t JOIN accounts a ON a.id = t.account_id LEFT JOIN categories c ON c.name = t.category " +
+            "WHERE t.date >= ? AND t.date <= ? AND t.is_transfer = 0 AND t.excluded = 0 " +
+            "AND COALESCE(c.kind, 'want') IN ('need','want')", from.toString(), to.toString()).mapNotNull {
+        val d = runCatching { LocalDate.parse(it.s("date")!!.take(10)) }.getOrNull() ?: return@mapNotNull null
+        SpendTxn(it.s("id")!!, d, it.s("title") ?: "", it.d("amount") ?: 0.0, it.s("category"))
     }
 
     // --- Home screen widget ------------------------------------------------------------------

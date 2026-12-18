@@ -99,6 +99,26 @@ class Db private constructor(private val sql: SQLiteDatabase) {
             tx { V3.split(";").map { it.trim() }.filter { it.isNotEmpty() }.forEach { sql.execSQL(it) } }
             sql.execSQL("PRAGMA user_version = 3")
         }
+        if (version < 4) {
+            // v4: your nickname for an account, shown everywhere but the Accounts and Connections pages.
+            sql.execSQL("ALTER TABLE accounts ADD COLUMN nickname TEXT")
+            sql.execSQL("PRAGMA user_version = 4")
+        }
+        if (version < 5) {
+            // v5: card-linked offers (Chase Offers, Capital One Offers…) that you add or read from a screenshot.
+            tx {
+                sql.execSQL("CREATE TABLE card_offers (id INTEGER PRIMARY KEY AUTOINCREMENT, account_id TEXT NOT NULL, " +
+                    "merchant TEXT NOT NULL, reward TEXT NOT NULL, percent REAL, fixed REAL, min_spend REAL, max_back REAL, " +
+                    "expires TEXT, added INTEGER NOT NULL DEFAULT 0, note TEXT, created_at TEXT NOT NULL)")
+                sql.execSQL("CREATE INDEX card_offers_account ON card_offers(account_id)")
+            }
+            sql.execSQL("PRAGMA user_version = 5")
+        }
+        if (version < 6) {
+            // v6: the day each saved price is from, so a day's gain or loss lands on the right trading day.
+            sql.execSQL("ALTER TABLE holdings_daily ADD COLUMN price_as_of TEXT")
+            sql.execSQL("PRAGMA user_version = 6")
+        }
     }
 
     private fun seed() {
@@ -110,14 +130,14 @@ class Db private constructor(private val sql: SQLiteDatabase) {
     }
 
     companion object {
-        const val SCHEMA_VERSION = 3
+        const val SCHEMA_VERSION = 6
         const val ITEM_CAP_DEFAULT = 10
 
         /** Restore/backup order: parents before children. */
         val TABLES = listOf(
             "settings", "categories", "rules", "items", "accounts", "transactions", "card_details",
             "securities", "holdings", "balances_daily", "networth_daily", "goals", "recurring", "alerts",
-            "tags", "transaction_tags", "card_programs", "card_rates", "investment_daily", "holdings_daily",
+            "tags", "transaction_tags", "card_programs", "card_rates", "investment_daily", "holdings_daily", "card_offers",
         )
 
         @Volatile private var instance: Db? = null

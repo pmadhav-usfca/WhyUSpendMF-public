@@ -81,6 +81,11 @@ fun CardsPage(state: UiState, vm: AppViewModel) {
                 for (c in RewardCat.entries) FilterChip(selected = state.rewardCat == c, onClick = { vm.setRewardCat(c) }, label = { Text(c.label) })
             }
         }
+        val liveOffers = state.offers.count { com.whyuspendmf.app.core.Offers.active(it, today) }
+        item {
+            Banner(if (liveOffers > 0) "Card offers: $liveOffers deal${if (liveOffers == 1) "" else "s"} at specific stores. Check before you pay →"
+                else "Card offers: add your Chase, Amex or Capital One deals to see which card has one where →") { vm.openPage(Page.OFFERS) }
+        }
         if (state.cards.isEmpty()) item { Banner("No credit cards yet. Connect your cards under More → Connections.") { vm.openPage(Page.CONNECTIONS) } }
         items(ranked, key = { "pick-" + it.card.accountId }) { p ->
             val best = p === ranked.first() && ranked.size > 1 && p.returnPct > ranked[1].returnPct
@@ -194,7 +199,7 @@ private fun CardSetupDialog(card: CardSetup, onDismiss: () -> Unit, onSave: (Car
 fun RulesPage(state: UiState, vm: AppViewModel) {
     var adding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Rule?>(null) }
-    val names = state.accounts.associate { it.id to (it.name + maskOf(it.mask)) }
+    val names = state.accounts.associate { it.id to (it.label + maskOf(it.mask)) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Button(onClick = { adding = true }) { Text("Add a rule") } }
         item {
@@ -265,7 +270,7 @@ fun RuleDialog(prefill: Rule?, categories: List<CategoryUi>, accounts: List<Acco
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = account == null, onClick = { account = null }, label = { Text("Any") })
                     for (a in accounts.filter { !it.manual }) FilterChip(selected = account == a.id, onClick = { account = a.id },
-                        label = { Text(a.name + maskOf(a.mask), maxLines = 1) })
+                        label = { Text(a.label + maskOf(a.mask), maxLines = 1) })
                 }
                 HorizontalDivider()
                 Text("Then", style = MaterialTheme.typography.labelLarge)
@@ -280,7 +285,7 @@ fun RuleDialog(prefill: Rule?, categories: List<CategoryUi>, accounts: List<Acco
                     Checkbox(checked = apply, onCheckedChange = { apply = it })
                     Text("Also apply to past transactions")
                 }
-                if (valid) Text(Rules.describe(rule, accounts.firstOrNull { it.id == account }?.name), style = MaterialTheme.typography.bodySmall,
+                if (valid) Text(Rules.describe(rule, accounts.firstOrNull { it.id == account }?.label), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary)
             }
         },
@@ -450,7 +455,7 @@ fun FilterChipsRow(state: UiState, vm: AppViewModel, onOpen: () -> Unit) {
         if (f.from != null || f.to != null) InputChip(selected = true, onClick = onOpen, label = { Text("${f.from?.let { shortDate(it) } ?: "…"} – ${f.to?.let { shortDate(it) } ?: "…"}") })
         if (f.minAmount != null || f.maxAmount != null) InputChip(selected = true, onClick = onOpen,
             label = { Text("${f.minAmount?.let { money0(it) } ?: "$0"}–${f.maxAmount?.let { money0(it) } ?: "any"}") })
-        acct?.let { InputChip(selected = true, onClick = onOpen, label = { Text(it.name + maskOf(it.mask), maxLines = 1) },
+        acct?.let { InputChip(selected = true, onClick = onOpen, label = { Text(it.label + maskOf(it.mask), maxLines = 1) },
             avatar = { ColorDot(argb(it.color)) }) }
         f.category?.let { InputChip(selected = true, onClick = onOpen, label = { Text(it) }, avatar = { ColorDot(state.categoryColor(it)) }) }
         f.tag?.let { InputChip(selected = true, onClick = onOpen, label = { Text("#$it") }) }
@@ -502,7 +507,7 @@ fun TxnFilterDialog(state: UiState, onDismiss: () -> Unit, onApply: (TxnFilter) 
                 Text("Account", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = account == null, onClick = { account = null }, label = { Text("All") })
-                    for (a in state.accounts) FilterChip(selected = account == a.id, onClick = { account = a.id }, label = { Text(a.name + maskOf(a.mask), maxLines = 1) })
+                    for (a in state.accounts) FilterChip(selected = account == a.id, onClick = { account = a.id }, label = { Text(a.label + maskOf(a.mask), maxLines = 1) })
                 }
                 OutlinedButton(onClick = { pickCategory = true }) { Text("Category: " + (category ?: "all")) }
                 if (state.tags.isNotEmpty()) {
@@ -569,7 +574,7 @@ fun InvestPerformance(state: UiState, vm: AppViewModel) {
                     ColorDot(state.accountColor(a.id))
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("${a.institution} · ${a.name}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(state.accountTitle(a.id, a.name, a.institution), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(money0(p.end.value) + (p.marketGain?.let { " · market ${if (it >= 0) "+" else ""}${money0(it)}" } ?: ""),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

@@ -9,6 +9,7 @@ import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
@@ -26,6 +27,11 @@ import com.whyuspendmf.app.ui.AppViewModel
 import com.whyuspendmf.app.ui.UiEvent
 import com.whyuspendmf.app.ui.WhyUSpendTheme
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 
 /**
  * FragmentActivity because BiometricPrompt needs one. All result launchers are fields, so a
@@ -41,6 +47,7 @@ class MainActivity : FragmentActivity() {
     private val createBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { vm.onExportUri(it) }
     private val openBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { vm.onImportUri(it) }
     private val createCsv = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { vm.onCsvUri(it) }
+    private val pickOfferShot = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { vm.onOfferScreenshot(it) }
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,6 +67,8 @@ class MainActivity : FragmentActivity() {
                         is UiEvent.CreateBackupFile -> createBackup.launch(e.name)
                         is UiEvent.OpenBackupFile -> openBackup.launch(arrayOf("*/*"))
                         is UiEvent.CreateCsvFile -> createCsv.launch(e.name)
+                        is UiEvent.PickOfferScreenshot -> pickOfferShot.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         is UiEvent.AskNotifications -> if (Build.VERSION.SDK_INT >= 33 &&
                             ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) !=
                             PackageManager.PERMISSION_GRANTED) {
@@ -71,7 +80,9 @@ class MainActivity : FragmentActivity() {
         }
 
         setContent {
-            WhyUSpendTheme {
+            val themeFlow = remember { vm.state.map { it.theme }.distinctUntilChanged() }
+            val theme by themeFlow.collectAsState(initial = vm.state.value.theme)
+            WhyUSpendTheme(theme) {
                 AppRoot(vm = vm, unlock = ::unlock)
             }
         }

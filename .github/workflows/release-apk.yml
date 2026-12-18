@@ -1,0 +1,106 @@
+# Builds WhyUSpendMF on GitHub's machines and publishes it as a release, so "Download the latest APK" in the README
+# always gets the newest version. Runs on every push to main that changes the app, or from Actions → Release APK →
+# Run workflow.
+#
+# Signing: Android only installs an update over an app signed with the same key. To keep one key across releases,
+# add these repository secrets (Settings → Secrets and variables → Actions):
+#   WUSMF_KEYSTORE_BASE64   base64 of your .jks keystore file
+#   WUSMF_KEYSTORE_PASSWORD
+#   WUSMF_KEY_ALIAS
+#   WUSMF_KEY_PASSWORD
+# Without them each release is signed with a throwaway key made for that run (never uploaded anywhere, since this
+# repo is public), so moving to a newer release means Export backup → uninstall → install → Import backup.
+name: Release APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "build.gradle"
+      - "settings.gradle"
+      - "gradle/**"
+      - "gradle.properties"
+      - ".github/workflows/release-apk.yml"
+
+permissions:
+  contents: write   # create the release
+
+concurrency:
+  group: release-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEYSTORE: ${{ secrets.WUSMF_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Version
+        run: |
+          BUILD=$((100 + GITHUB_RUN_NUMBER))     # above the 1.0 release's version code
+          echo "WUSMF_BUILD=$BUILD" >> "$GITHUB_ENV"
+          echo "TAG=v1.1.$BUILD" >> "$GITHUB_ENV"
+
+      - name: Signing key from secrets
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          WUSMF_KEYSTORE_BASE64: ${{ secrets.WUSMF_KEYSTORE_BASE64 }}
+          WUSMF_KEYSTORE_PASSWORD: ${{ secrets.WUSMF_KEYSTORE_PASSWORD }}
+          WUSMF_KEY_ALIAS: ${{ secrets.WUSMF_KEY_ALIAS }}
+          WUSMF_KEY_PASSWORD: ${{ secrets.WUSMF_KEY_PASSWORD }}
+        run: |
+          printf '%s' "$WUSMF_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "WUSMF_KEYSTORE=$RUNNER_TEMP/release.jks"
+            echo "WUSMF_KEYSTORE_PASSWORD=$WUSMF_KEYSTORE_PASSWORD"
+            echo "WUSMF_KEY_ALIAS=$WUSMF_KEY_ALIAS"
+            echo "WUSMF_KEY_PASSWORD=$WUSMF_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Throwaway signing key (no secrets set)
+        if: env.HAS_KEYSTORE != 'true'
+        run: |
+          PASS="$(openssl rand -hex 24)"
+          echo "::add-mask::$PASS"
+          KS="$RUNNER_TEMP/throwaway.jks"
+          keytool -genkeypair -keystore "$KS" -storetype PKCS12 -alias whyuspendmf -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$PASS" -keypass "$PASS" -dname "CN=WhyUSpendMF, O=WhyUSpendMF, C=US" -noprompt >/dev/null 2>&1
+          {
+            echo "WUSMF_KEYSTORE=$KS"
+            echo "WUSMF_KEYSTORE_PASSWORD=$PASS"
+            echo "WUSMF_KEY_ALIAS=whyuspendmf"
+            echo "WUSMF_KEY_PASSWORD=$PASS"
+          } >> "$GITHUB_ENV"
+
+      - name: Release APK
+        run: chmod +x gradlew && ./gradlew --no-daemon assembleRelease
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk out/WhyUSpendMF.apk
+          if [ "$HAS_KEYSTORE" = "true" ]; then
+            UPDATE="Installs over the previous release (same signing key); your data stays."
+          else
+            UPDATE="To update from an earlier release: More → Settings & backup → Export backup, uninstall, install this APK, then Import backup."
+          fi
+          NOTES="Android 11 or newer. On your phone, tap **WhyUSpendMF.apk** below, then Install (allow installs from your browser if asked).
+
+          ${UPDATE}
+
+          Built from ${GITHUB_SHA::7}. Features and the setup guide are in the README."
+          gh release create "$TAG" out/WhyUSpendMF.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "WhyUSpendMF ${TAG#v}" --notes "$NOTES"

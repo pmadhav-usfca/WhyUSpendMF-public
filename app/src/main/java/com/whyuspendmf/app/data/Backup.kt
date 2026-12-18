@@ -80,7 +80,7 @@ object Backup {
         val sb = StringBuilder()
         sb.append(Csv.row(listOf("date", "institution", "account", "mask", "description", "merchant", "amount",
             "category", "pending", "transfer", "notes"))).append('\n')
-        for (r in db.rows("SELECT t.date, i.institution_name, a.name AS account, a.mask, t.name, t.merchant_name, " +
+        for (r in db.rows("SELECT t.date, i.institution_name, COALESCE(NULLIF(TRIM(a.nickname), ''), a.name) AS account, a.mask, t.name, t.merchant_name, " +
             "-t.amount AS amount, t.category, t.pending, t.is_transfer, t.notes FROM transactions t " +
             "JOIN accounts a ON a.id = t.account_id LEFT JOIN items i ON i.id = a.item_id ORDER BY t.date")) {
             sb.append(Csv.row(listOf(r.s("date"), r.s("institution_name"), r.s("account"), r.s("mask"), r.s("name"),

@@ -3,6 +3,7 @@
 package com.whyuspendmf.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -34,6 +36,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -107,9 +112,22 @@ internal fun MainScaffold(state: UiState, vm: AppViewModel, snackbar: SnackbarHo
             )
         },
         bottomBar = {
-            NavigationBar {
+            // Dark purple bar, the same in light and dark theme: white for the open tab, lavender for the rest.
+            NavigationBar(
+                modifier = Modifier.background(Brush.verticalGradient(listOf(NavPurpleTop, NavPurpleBottom))),
+                containerColor = Color.Transparent,
+                contentColor = Color.White,
+                tonalElevation = 0.dp,
+            ) {
                 Tab.entries.forEach { tab ->
                     NavigationBarItem(
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.White,
+                            selectedTextColor = Color.White,
+                            indicatorColor = NavPurpleIndicator,
+                            unselectedIconColor = NavLavender,
+                            unselectedTextColor = NavLavender,
+                        ),
                         selected = state.tab == tab,
                         onClick = { vm.selectTab(tab) },
                         icon = {
@@ -120,7 +138,7 @@ internal fun MainScaffold(state: UiState, vm: AppViewModel, snackbar: SnackbarHo
                                 Icon(painterResource(tab.icon), tab.label)
                             }
                         },
-                        label = { Text(tab.label) },
+                        label = { Text(tab.label, fontWeight = if (state.tab == tab) FontWeight.SemiBold else FontWeight.Normal) },
                     )
                 }
             }
